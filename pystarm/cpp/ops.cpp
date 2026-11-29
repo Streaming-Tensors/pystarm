@@ -17,7 +17,7 @@
 #include "matrix.hpp"
 #include "tensor.hpp"
 
-Matrix matmul(Matrix& A, Matrix& B){
+Matrix matmul(Matrix& A, Matrix& B, bool transpose_A=false, bool transpose_B=false){
     Matrix C(A.nrow*B.ncol, A.nrow, B.ncol);
     //for(size_t i = 0; i < C.nrow; i++){
         //for(size_t j = 0; j < C.ncol; j++){
@@ -30,8 +30,8 @@ Matrix matmul(Matrix& A, Matrix& B){
 
     cblas_dgemm(
         CblasColMajor, // Column major order. `Layout` parameter of MKL cblas call.
-        CblasNoTrans, // A matrix is not transpose. `transa` param of MKL cblas call.
-        CblasNoTrans, // B matrix is not transpose. `transb` param of MKL cblas call.
+        (transpose_A) ? CblasTrans : CblasNoTrans, // A matrix is not transpose. `transa` param of MKL cblas call.
+        (transpose_B) ? CblasTrans : CblasNoTrans, // B matrix is not transpose. `transb` param of MKL cblas call.
         C.nrow, // Number of rows of A or C. `m` param of MKL cblas call.
         C.ncol, // Number of cols of B or C. `n` param of MKL cblas call.
         A.ncol, // Inner dimension - number of columns of A or number of rows of B. `k` param of MKL cblas call.
@@ -46,6 +46,24 @@ Matrix matmul(Matrix& A, Matrix& B){
     );
 
     return C;
+}
+Matrix matrix_minus_matrix(const Matrix &A, const Matrix &B){
+  assert(A.nrow == B.nrow && "Tensors A and B must have the same dimensions.");
+  assert(A.ncol == B.ncol && "Tensors A and B must have the same dimensions.");
+  // Get resulting tensor dimensions.
+  
+  size_t TObuflen = A.buflen;
+  Matrix TO(TObuflen, A.nrow, A.ncol);
+  std::memset(TO.data_ptr, 0, TObuflen * sizeof(double));
+
+  // Only use openMP fork/join for large tensors. Otherwise the cost isn't worth it.
+  #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
+  for(size_t i = 0; i < TObuflen; ++i){
+    TO.data_ptr[i] = A.data_ptr[i] - B.data_ptr[i];
+  }
+
+  return TO;
+
 }
 
 std::tuple<Matrix, std::vector<double>, Matrix> svd(Matrix A, 
@@ -6054,7 +6072,23 @@ Matrix get_slicewise_diagonals(Tensor &A){
   }
 
   return M;
+}
+Matrix matrix_times_scalar(const Matrix &X, double alpha){
+  /*
+  Multiply all elements of a tensor with a scalar. 
+  */
+ 
+  size_t X_buflen = X.buflen;
 
+  Matrix Y = Matrix(X_buflen, X.nrow, X.ncol);
+  std::memset(Y.data_ptr, 0, Y.buflen * sizeof(double));
+
+  #pragma omp parallel for simd schedule(static) if(X_buflen > 100000)
+  for(size_t i = 0; i < X_buflen; ++i){
+    Y.data_ptr[i] = alpha * X.data_ptr[i];
+  }
+  
+  return Y;
 }
 
 // ---------------------------------------------------------------------------
@@ -6250,8 +6284,36 @@ static void expm_pade_approximant(size_t n, const double* A, int m, std::vector<
 
 Matrix matrix_exponential(const Matrix &M){
   /*
-  Compute the matrix exponential exp(M) of a square matrix using the scaling and squaring algorithm with Pade
-  approximants, mirroring MATLAB's expm().
+  Compute the matrix exponential exp(M) of a square, column-major matrix using the scaling and squaring algorithm
+  with diagonal Pade approximants, mirroring MATLAB's expm().
+
+  Methodology (Higham-style scaling and squaring):
+    1. Special-case structure: diagonal matrices are exponentiated entrywise; lower triangular matrices are
+       transposed so only the upper triangular case is handled.
+    2. Compute normA = ||A||_1 (maximum absolute column sum).
+    3. If normA <= theta_13, no scaling is needed. Choose the smallest Pade degree
+       m in {3, 5, 7, 9, 13} with normA <= theta_m, and evaluate r_m(A) directly.
+       theta_m is the largest 1-norm for which the degree m Pade approximant has a backward error below double
+       precision unit roundoff (u = 2^-53), so the approximation error is at roundoff level and the cheapest
+       adequate degree is used.
+    4. Otherwise (normA > theta_13), use degree m = 13 and pick the smallest integer s >= 0 such that
+       ||A / 2^s||_1 <= theta_13, i.e. s = ceil(log2(normA / theta_13)).
+       This is computed exactly with frexp. Then compute r_13(A / 2^s) ~= exp(A / 2^s).
+    5. Undo the scaling by repeated squaring, using exp(A) = (exp(A / 2^s))^(2^s), which takes s matrix products.
+    6. For triangular inputs, the diagonal and first superdiagonal of the result have closed forms
+       (exp(t_ii) and t_ij * exp((t_ii + t_jj)/2) * sinh((t_ii - t_jj)/2) / ((t_ii - t_jj)/2) with the scale
+       factor applied). They are overwritten after the Pade evaluation and after every squaring so that
+       rounding error does not accumulate on those entries.
+
+  Pade evaluation (expm_pade_approximant): r_m(A) = (V - U)^{-1} (V + U), where U holds the odd-power terms
+  of the numerator polynomial and V the even-power terms. For m = 3, 5, 7, 9 the even powers A^2, A^4, ... are
+  formed once and reused. For m = 13 the evaluation uses the three products A^2, A^4, A^6 and a factored form of the
+  degree 13 polynomials (the Paterson-Stockmeyer-like scheme) to minimise matrix multiplications. The final
+  rational function is evaluated with a single LU solve (dgesv) rather than an explicit inverse.
+
+  Differences from the later Al-Mohy & Higham (2009) algorithm: this implementation selects m and s from
+  ||A||_1 alone. The 2009 algorithm instead estimates ||A^k||_1^(1/k) with a 1-norm estimator to choose the
+  (m, s) pair, which can avoid over-scaling for non-normal matrices. That refinement is not implemented here.
   */
   if(M.nrow != M.ncol){
     throw std::invalid_argument("matrix_exponential: matrix must be square");
@@ -6300,7 +6362,9 @@ Matrix matrix_exponential(const Matrix &M){
     std::copy(Ain, Ain + N, A.begin());
   }
 
+  // Stage 2: 1-norm of A, used to choose the Pade degree m and the scaling exponent s.
   const double normA = expm_norm1(n, A.data());
+  // A non-finite norm means A contains Inf or NaN, so exp(A) is undefined. Return NaNs as MATLAB does.
   if(!std::isfinite(normA)){
     std::fill(E.data_ptr, E.data_ptr + N, std::numeric_limits<double>::quiet_NaN());
     return E;
@@ -6310,7 +6374,9 @@ Matrix matrix_exponential(const Matrix &M){
   const double theta_max = expm_theta[4];
 
   if(normA <= theta_max){
-    // No scaling and squaring is required.
+    // Stage 3: no scaling and squaring is required (s = 0).
+    // Pick the cheapest Pade degree whose threshold covers normA. Degrees are tried in increasing order
+    // (3, 5, 7, 9, 13) so the first satisfied threshold is the lowest adequate degree.
     int m = expm_m_vals[4];
     for(int i = 0; i < 5; ++i){
       if(normA <= expm_theta[i]){
@@ -6318,17 +6384,23 @@ Matrix matrix_exponential(const Matrix &M){
         break;
       }
     }
+    // F = r_m(A) ~= exp(A).
     expm_pade_approximant(n, A.data(), m, F);
+    // Triangular inputs: overwrite diagonal and first superdiagonal with their exact values.
     if(isTriangular){
       expm_recompute_block_diag(A.data(), n, 1.0, F.data());
     }
   } else {
-    // Scaling: choose s such that ||A / 2^s||_1 <= theta_13.
+    // Stage 4: scaling. normA > theta_13, so use degree 13 on A / 2^s.
+    // Choose the smallest s >= 0 with normA / 2^s <= theta_13, i.e. s = ceil(log2(normA / theta_13)).
+    // frexp returns normA/theta_13 = t * 2^s with t in [0.5, 1), so s = floor(log2(.)) + 1 already equals
+    // the ceiling except when the ratio is an exact power of two (t == 0.5), where one is subtracted.
     int s = 0;
     double t = std::frexp(normA / theta_max, &s);
     if(t == 0.5) s -= 1; // normA / theta_max is an exact power of 2.
     if(s < 0) s = 0;
 
+    // Scaling by a power of two is exact in floating point, so it introduces no rounding error.
     const double scale = std::ldexp(1.0, -s);
     std::vector<double> As(A);
     #pragma omp parallel for simd schedule(static) if(N > 100000)
@@ -6336,22 +6408,28 @@ Matrix matrix_exponential(const Matrix &M){
       As[i] *= scale;
     }
 
+    // F = r_13(A / 2^s) ~= exp(A / 2^s).
     expm_pade_approximant(n, As.data(), expm_m_vals[4], F);
+    // Triangular inputs: restore exact diagonal / superdiagonal of exp(A / 2^s) (original A, scale 2^-s).
     if(isTriangular){
       expm_recompute_block_diag(A.data(), n, scale, F.data());
     }
 
-    // Squaring: exp(A) = (exp(A / 2^s))^(2^s)
+    // Stage 5: squaring. exp(A) = (exp(A / 2^s))^(2^s), computed as s successive squarings F <- F * F.
+    // After squaring k times, F approximates exp(A / 2^(s-k)); this is the scale used when refreshing the
+    // triangular entries. After k = s, F approximates exp(A).
     std::vector<double> F2(N);
     for(int k = 1; k <= s; ++k){
       expm_gemm(n, F.data(), F.data(), F2.data());
       F.swap(F2);
+      // Stage 6: refresh exact diagonal / superdiagonal so rounding errors do not compound across squarings.
       if(isTriangular){
         expm_recompute_block_diag(A.data(), n, std::ldexp(1.0, -(s - k)), F.data());
       }
     }
   }
 
+  // Copy the result out. If the input was lower triangular we computed exp(A^T) = exp(A)^T, so transpose back.
   if(transposed){
     for(size_t j = 0; j < n; ++j){
       for(size_t i = 0; i < n; ++i){

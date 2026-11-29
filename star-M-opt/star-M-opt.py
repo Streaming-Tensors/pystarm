@@ -22,6 +22,18 @@ import argparse
 from objective_func import low_rank_obj_func_gradient
 from linesearch import armijo_linesearch
 
+def calc_omega(M, G):
+    '''
+    Compute Omega = (M^T * G - G^T * M) / 2
+    '''
+    Omega = pystarm.tensor_times_scalar(
+                pystarm.tensor_minus_tensor(
+                    pystarm.slicewise_matmul(M, G, transpose_A=True),
+                    pystarm.slicewise_matmul(G, M, transpose_A=True)
+                ),
+                0.5
+            )
+
 def riemannian_gradient_descent(A_np, M_0, max_iter=100, k=1):
     '''
     Performs riemannian gradient descent to optimize transformation matrices.
@@ -38,12 +50,21 @@ def riemannian_gradient_descent(A_np, M_0, max_iter=100, k=1):
     # TODO: Right now, this is basically just psuedocode. Needs to be fully updated to work on this. 
     M = M_0
     for i in range(max_iter):
+        # Compute Gradient
         M_old = M
-        M = armijo_linesearch()
-        low_rank_obj_func_gradient(A_np, M, k)
+        G = [low_rank_obj_func_gradient(A_np, matrix, k) for matrix in M_old]
+        Omega = pystarm.tensor_times_scalar(
+            pystarm.tensor_minus_tensor(
+                pystarm.slicewise_matmul(M, G, transpose_A=True),
+                pystarm.slicewise_matmul(G, M, transpose_A=True)
+            ),
+            0.5
+        )
+        # Armijo linesearch finds the best alpha and takes a step in the optimal direction.
+        M = armijo_linesearch(A_np, M_old, Omega)
 
 
-    return _ , M_0
+    return M
     
 
 def optimize_transformation_matrix(A: np.array, M_0, max_iter=100, k=1):
