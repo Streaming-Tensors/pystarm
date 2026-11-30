@@ -24,53 +24,71 @@ import pystarm
     
 #     return A_hat
 
-def low_rank_obj_func_gradient(A, Ms, k):
+def low_rank_obj_func(A, Ms, k, doGrad=False):
     '''
     Calculates the gradient of the star-M SVD. 
     Input:
+    - A: Pystarm tensor.
     - M: python list of pystarm matrices. There should be (mode - 2) M's.
     So, if you have a tensor of mode 5, you will need a python array with 3 pystarm Matrices.
+    - k: rank to truncate at.
+    - doGrad: Decide whether or not to compute gradients for each of the transformation matrices. If False the function will return the objective 
+    function value and an empty list.
 
     Output: 
-    - M_grad: Gradient of the objective function.
+    - f: The current value of the objective function: 0.5 fronorm2(A - Ak) 
+    - M_grad: Gradient of the objective function for each transformation matrix.
     '''
+    # TODO: Add some assert statements, like making sure 
     # Since we have to redo these calculations a lot, will we need to clear all of the tensors used here?
     # Forward pass
-    MOpts= []
+    M_grads= []
     mode = 2 # It's 2 because the modes are index 0. We are really starting with mode 3.
+    A_hat = A
     for M in Ms:
-        A_hat = pystarm.ttm(A, M, mode)
-        Uk_hat, Sk_hat, Vkt_hat = pystarm.slicewise_svdx(A_hat, k)
-        Ak_hat = pystarm.slicewise_matmul(Uk_hat, Sk_hat, Vkt_hat)
-        Ak = pystarm.ttm(Ak_hat, M, mode, M_transpose=True) 
-
-        # Backwards pass
-        # Step 4
-        R = pystarm.tensor_minus_tensor(A, Ak)
-        grd_Ak_wrt_Minv = pystarm.tensor_contract_all_but_one(R, Ak_hat, k, naive=False)
-        grd_Ak_wrt_Akhat = pystarm.ttm(R, M, mode, M_transpose=True)
-        # Step 3
-        
-        # Here, we need to represent Ak_hat as two different products: B = U * S, Ak_hat = B * VT
-        grd_Akhat_wrt_B = pystarm.slicewise_matmul(grd_Ak_wrt_Akhat, Vkt_hat, transpose_A=False, transpose_B=True)
-        grd_Akhat_wrt_VT = pystarm.slicewise_matmul(pystarm.slicewise_matmul(Uk_hat, Sk_hat), grd_Ak_wrt_Akhat, transpose_A=True, transpose_B=False)
-        # I guess this doesn't really need a transpose now, does it. S is diagonal. 
-        grd_B_wrt_U = pystarm.slicewise_matmul(grd_Akhat_wrt_B, Sk_hat)
-        grd_B_wrt_S = pystarm.slicewise_matmul(Uk_hat, grd_Akhat_wrt_B, transpose_A=True, transpose_B=False)
-        print(grd_B_wrt_S.getdims())
-
-        # Step 2
-        grd_U = calc_U_gradient(Uk_hat, Sk_hat, Vkt_hat, grd_B_wrt_U, k)
-        grd_S = calc_S_gradient(Uk_hat, Vkt_hat, grd_B_wrt_S)
-        grd_VT = calc_VT_gradient(grd_Akhat_wrt_VT)
-
-        grd_AkHat = pystarm.tensor_plus_tensor(grd_U, grd_S, grd_VT)
-        # Step 1
-        grd_Ahat_wrt_M = pystarm.tensor_contract_all_but_one(grd_AkHat, A, k, naive=False)
-    
-        MOpts.append(grd_Ahat_wrt_M + grd_Ak_wrt_Minv)
+        A_hat = pystarm.ttm(A_hat, M, mode)
         mode +=1
-    return MOpts
+
+    Uk_hat, Sk_hat, Vkt_hat = pystarm.slicewise_svdx(A_hat, k)
+    Ak_hat = pystarm.slicewise_matmul(Uk_hat, Sk_hat, Vkt_hat)
+    mode = 2
+    Ak = Ak_hat
+    for M in Ms:
+        Ak = pystarm.ttm(Ak, M, mode, M_transpose=True) 
+        mode += 1
+
+    R = pystarm.tensor_minus_tensor(A, Ak)
+    f = (R.norm() ** 2) / 2
+    if doGrad:
+        for M in Ms:
+            # Backwards pass
+            # Step 4
+            grd_Ak_wrt_Minv = pystarm.tensor_contract_all_but_one(R, Ak_hat, k, naive=False)
+            grd_Ak_wrt_Akhat = pystarm.ttm(R, M, mode, M_transpose=True)
+            # Step 3
+
+            # Here, we need to represent Ak_hat as two different products: B = U * S, Ak_hat = B * VT
+            grd_Akhat_wrt_B = pystarm.slicewise_matmul(grd_Ak_wrt_Akhat, Vkt_hat, transpose_A=False, transpose_B=True)
+            grd_Akhat_wrt_VT = pystarm.slicewise_matmul(pystarm.slicewise_matmul(Uk_hat, Sk_hat), grd_Ak_wrt_Akhat, transpose_A=True, transpose_B=False)
+            # I guess this doesn't really need a transpose now, does it. S is diagonal. 
+            grd_B_wrt_U = pystarm.slicewise_matmul(grd_Akhat_wrt_B, Sk_hat)
+            grd_B_wrt_S = pystarm.slicewise_matmul(Uk_hat, grd_Akhat_wrt_B, transpose_A=True, transpose_B=False)
+            print(grd_B_wrt_S.getdims())
+
+            # Step 2
+            grd_U = calc_U_gradient(Uk_hat, Sk_hat, Vkt_hat, grd_B_wrt_U, k)
+            grd_S = calc_S_gradient(Uk_hat, Vkt_hat, grd_B_wrt_S)
+            grd_VT = calc_VT_gradient(grd_Akhat_wrt_VT)
+
+            grd_AkHat = pystarm.tensor_plus_tensor(grd_U, grd_S, grd_VT)
+            # Step 1
+            grd_Ahat_wrt_M = pystarm.tensor_contract_all_but_one(grd_AkHat, A, k, naive=False)
+
+            M_grads.append(grd_Ahat_wrt_M + grd_Ak_wrt_Minv)
+            mode +=1
+
+
+    return f, M_grads
     
 
     

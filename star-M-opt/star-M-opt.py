@@ -19,20 +19,21 @@ import numpy as np
 import math
 
 import argparse 
-from objective_func import low_rank_obj_func_gradient
+from objective_func import low_rank_obj_func
 from linesearch import armijo_linesearch
 
 def calc_omega(M, G):
     '''
     Compute Omega = (M^T * G - G^T * M) / 2
     '''
-    Omega = pystarm.tensor_times_scalar(
-                pystarm.tensor_minus_tensor(
-                    pystarm.slicewise_matmul(M, G, transpose_A=True),
-                    pystarm.slicewise_matmul(G, M, transpose_A=True)
+    Omega = pystarm.matmul(
+                pystarm.matrix_minus_matrix(
+                    pystarm.matmul(M, G, transpose_A=True),
+                    pystarm.matmul(G, M, transpose_A=True)
                 ),
                 0.5
             )
+    return Omega
 
 def riemannian_gradient_descent(A_np, M_0, max_iter=100, k=1):
     '''
@@ -47,23 +48,22 @@ def riemannian_gradient_descent(A_np, M_0, max_iter=100, k=1):
     - A_k: Optimal rank-k approximation of A. Pystarm tensor
     - M_opt: Optimal transformation matrices for A. Python list of pystarm matrices.
     '''
-    # TODO: Right now, this is basically just psuedocode. Needs to be fully updated to work on this. 
     M = M_0
+    alpha = 1.0
+    
     for i in range(max_iter):
         # Compute Gradient
         M_old = M
-        G = [low_rank_obj_func_gradient(A_np, matrix, k) for matrix in M_old]
-        Omega = pystarm.tensor_times_scalar(
-            pystarm.tensor_minus_tensor(
-                pystarm.slicewise_matmul(M, G, transpose_A=True),
-                pystarm.slicewise_matmul(G, M, transpose_A=True)
-            ),
-            0.5
-        )
+        f, G = [low_rank_obj_func(A_np, matrix, k, doGrad=True) for matrix in M_old]
+        Omega = [calc_omega(matrix, grad) for matrix, grad in zip(M_old, G)]
         # Armijo linesearch finds the best alpha and takes a step in the optimal direction.
-        M = armijo_linesearch(A_np, M_old, Omega)
+        M, mu, new_alpha, flag = armijo_linesearch(A_np, M_old, k, Omega, alpha=alpha)
+        alpha=new_alpha
 
+    original_error, _ = low_rank_obj_func(A_np, M_0, k)
+    new_error, _ = low_rank_obj_func(A_np, M, k)
 
+    print(f"ERROR BEFORE OPTIMIZATION: {original_error}\nERROR AFTER OPTIMIZATION: {new_error}")
     return M
     
 
@@ -96,8 +96,8 @@ def optimize_transformation_matrix(A: np.array, M_0, max_iter=100, k=1):
         M_starm_0.append(pystarm.Matrix(matrix, matrix.shape[0], matrix.shape[1]))
 
     # Optimize!
-    A_k, M_opt = riemannian_gradient_descent(A_starm, M_starm_0, max_iter, k)
-    return A_k, M_opt
+    M_opt = riemannian_gradient_descent(A_starm, M_starm_0, max_iter, k)
+    return M_opt
 
 def initialize_vars(dims:tuple):
     '''
