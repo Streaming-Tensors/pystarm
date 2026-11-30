@@ -54,9 +54,11 @@ def low_rank_obj_func(A, Ms, k, doGrad=False):
     mode = 2
     Ak = Ak_hat
     for M in Ms:
+        print(f"CHECKING TTM DIMS LINE 57. Ak dims = {Ak.getdims()}, M dims = {M.getdims()}")
         Ak = pystarm.ttm(Ak, M, mode, M_transpose=True) 
         mode += 1
 
+    mode = 2
     R = pystarm.tensor_minus_tensor(A, Ak)
     f = (R.norm() ** 2) / 2
     if doGrad:
@@ -64,6 +66,7 @@ def low_rank_obj_func(A, Ms, k, doGrad=False):
             # Backwards pass
             # Step 4
             grd_Ak_wrt_Minv = pystarm.tensor_contract_all_but_one(R, Ak_hat, k, naive=False)
+            print(f"CHECKING TTM DIMS LINE 68. R dims = {R.getdims()}, M dims = {M.getdims()}")
             grd_Ak_wrt_Akhat = pystarm.ttm(R, M, mode, M_transpose=True)
             # Step 3
 
@@ -74,12 +77,14 @@ def low_rank_obj_func(A, Ms, k, doGrad=False):
             grd_B_wrt_U = pystarm.slicewise_matmul(grd_Akhat_wrt_B, Sk_hat)
             grd_B_wrt_S = pystarm.slicewise_matmul(Uk_hat, grd_Akhat_wrt_B, transpose_A=True, transpose_B=False)
             print(grd_B_wrt_S.getdims())
-
+            print("Step three finished. Computing gradients....")
             # Step 2
             grd_U = calc_U_gradient(Uk_hat, Sk_hat, Vkt_hat, grd_B_wrt_U, k)
+            print("Or perhaps S?")
             grd_S = calc_S_gradient(Uk_hat, Vkt_hat, grd_B_wrt_S)
-            grd_VT = calc_VT_gradient(grd_Akhat_wrt_VT)
-
+            print("I think VT gradient is causing problems...")
+            grd_VT = calc_VT_gradient(Uk_hat, Sk_hat, Vkt_hat, grd_Akhat_wrt_VT, k)
+            print("Gradients computed. Hooray. Adding them and performing tensor contraction.")
             grd_AkHat = pystarm.tensor_plus_tensor(grd_U, grd_S, grd_VT)
             # Step 1
             grd_Ahat_wrt_M = pystarm.tensor_contract_all_but_one(grd_AkHat, A, k, naive=False)

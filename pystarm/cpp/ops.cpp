@@ -6032,6 +6032,24 @@ Tensor tensor_plus_tensor(Tensor &A, Tensor &B, Tensor &C){
   return TO;
 
 }
+Tensor tensor_plus_tensor(Tensor &A, Tensor &B){
+  assert(A.getdims() == B.getdims() && "Tensors A and B must have the same dimensions.");
+  // Get resulting tensor dimensions.
+  std::vector<size_t> TOdims(A.dims);
+
+  size_t TObuflen = A.buflen;
+  Tensor TO(TObuflen, A.ndim, TOdims);
+  std::memset(TO.data_ptr, 0, TObuflen * sizeof(double));
+
+  // Only use openMP fork/join for large tensors. Otherwise the cost isn't worth it.
+  #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
+  for(size_t i = 0; i < TObuflen; ++i){
+    TO.data_ptr[i] = A.data_ptr[i] + B.data_ptr[i];
+  }
+
+  return TO;
+
+}
 
 Tensor hadamard_pointwise(Tensor &A, Tensor &B){
   /*

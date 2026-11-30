@@ -52,9 +52,10 @@ def riemannian_gradient_descent(A_np, M_0, max_iter=100, k=1):
     alpha = 1.0
     
     for i in range(max_iter):
+        print(f"ITERATION #{i}")
         # Compute Gradient
         M_old = M
-        f, G = [low_rank_obj_func(A_np, matrix, k, doGrad=True) for matrix in M_old]
+        f, G = low_rank_obj_func(A_np, M_old, k, doGrad=True)
         Omega = [calc_omega(matrix, grad) for matrix, grad in zip(M_old, G)]
         # Armijo linesearch finds the best alpha and takes a step in the optimal direction.
         M, mu, new_alpha, flag = armijo_linesearch(A_np, M_old, k, Omega, alpha=alpha)
@@ -127,7 +128,7 @@ def parse_arguments():
 
     parser.add_argument("-d", "--dims", default =(5,4,3,2), type=tuple, help="Dimensions of starting tensor. Must be a tuple. Default = (5,4,3,2)")
     parser.add_argument("-M", "--M", default="I", help="Starting transformation matrix. Default = 'I' ")
-    parser.add_argument("-n", "--num_iter", type=int, default=100, help="Number of gradient descent iterations.")
+    parser.add_argument("-n", "--num_iter", type=int, default=10, help="Number of gradient descent iterations.")
     parser.add_argument("-k", "--k", type=int, default=1, help="Rank to approximate original tensor at.")
 
     parser.add_argument("--output_path", type=str, default="M-opt", help="Path to output file. Will store an optimal M as a .csv. Please provide file name without the .csv extension.")
