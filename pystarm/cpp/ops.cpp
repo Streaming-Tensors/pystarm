@@ -18,7 +18,14 @@
 #include "tensor.hpp"
 
 Matrix matmul(Matrix& A, Matrix& B, bool transpose_A=false, bool transpose_B=false){
-    Matrix C(A.nrow*B.ncol, A.nrow, B.ncol);
+    size_t A_inner_dim = (transpose_A) ? A.nrow : A.ncol;
+    size_t B_inner_dim = (transpose_B) ? B.ncol : B.nrow;
+    assert(A_inner_dim == B_inner_dim && "Inner dimensions of A and B must match for matrix multiplication.");
+
+    size_t C_nrow = (transpose_A) ? A.ncol : A.nrow;
+    size_t C_ncol = (transpose_B) ? B.nrow : B.ncol; 
+
+    Matrix C(C_nrow*C_ncol, C_nrow, C_ncol);
     //for(size_t i = 0; i < C.nrow; i++){
         //for(size_t j = 0; j < C.ncol; j++){
             //C.set(i, j, 0);
@@ -34,7 +41,7 @@ Matrix matmul(Matrix& A, Matrix& B, bool transpose_A=false, bool transpose_B=fal
         (transpose_B) ? CblasTrans : CblasNoTrans, // B matrix is not transpose. `transb` param of MKL cblas call.
         C.nrow, // Number of rows of A or C. `m` param of MKL cblas call.
         C.ncol, // Number of cols of B or C. `n` param of MKL cblas call.
-        A.ncol, // Inner dimension - number of columns of A or number of rows of B. `k` param of MKL cblas call.
+        A_inner_dim, // Inner dimension - number of columns of A or number of rows of B. `k` param of MKL cblas call.
         1.0, // Scalar `alpha` param of MKL cblas call.
         A.data_ptr, // Data buffer of A. `a` param of MKL cblas call.
         A.nrow, // Leading dimension of A. `lda` param of MKL cblas call.
@@ -48,6 +55,24 @@ Matrix matmul(Matrix& A, Matrix& B, bool transpose_A=false, bool transpose_B=fal
     return C;
 }
 Matrix matrix_minus_matrix(const Matrix &A, const Matrix &B){
+  assert(A.nrow == B.nrow && "Matrices A and B must have the same dimensions.");
+  assert(A.ncol == B.ncol && "Matrices A and B must have the same dimensions.");
+  // Get resulting tensor dimensions.
+  
+  size_t TObuflen = A.buflen;
+  Matrix TO(TObuflen, A.nrow, A.ncol);
+  std::memset(TO.data_ptr, 0, TObuflen * sizeof(double));
+
+  // Only use openMP fork/join for large tensors. Otherwise the cost isn't worth it.
+  #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
+  for(size_t i = 0; i < TObuflen; ++i){
+    TO.data_ptr[i] = A.data_ptr[i] - B.data_ptr[i];
+  }
+
+  return TO;
+
+}
+Matrix matrix_plus_matrix(const Matrix &A, const Matrix &B){
   assert(A.nrow == B.nrow && "Tensors A and B must have the same dimensions.");
   assert(A.ncol == B.ncol && "Tensors A and B must have the same dimensions.");
   // Get resulting tensor dimensions.
@@ -59,7 +84,7 @@ Matrix matrix_minus_matrix(const Matrix &A, const Matrix &B){
   // Only use openMP fork/join for large tensors. Otherwise the cost isn't worth it.
   #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
   for(size_t i = 0; i < TObuflen; ++i){
-    TO.data_ptr[i] = A.data_ptr[i] - B.data_ptr[i];
+    TO.data_ptr[i] = A.data_ptr[i] + B.data_ptr[i];
   }
 
   return TO;
@@ -552,7 +577,6 @@ Tensor slicewise_matmul(const Tensor& A, const Tensor& B, bool transpose_A=false
     size_t TObuflen = std::accumulate(TOdims.begin(), TOdims.end(), (size_t)1, std::multiplies<size_t>());
     // printf("TO buflen: %lld\n", TObuflen);
     Tensor TO(TObuflen, A.ndim, TOdims);
-
     {
         // https://www.intel.com/content/www/us/en/docs/onemkl/developer-reference-c/2023-0/cblas-gemm-batch-strided.html
         CBLAS_LAYOUT cblas_layout = CblasColMajor;
@@ -630,10 +654,8 @@ Tensor slicewise_matmul(const Tensor& U, const Matrix& S, bool inv_flag=false, b
     Tensor US(USbuflen, U.ndim, USdims);
     Matrix S_inv(S.nrow * S.ncol, S.nrow, S.ncol);
     if(inv_flag){
-      for (size_t i = 0; i < S_inv.buflen; ++i){
-        for(size_t j = 0; j < S_inv.buflen; ++j){
-          S_inv.set(i, j, 1 / S.get(i, j));
-        }
+      for (size_t idx = 0; idx < S_inv.buflen; ++idx){
+        S_inv.data_ptr[idx] = 1.0 / S.data_ptr[idx];
       }
     }
     // Multiplying each slice of U with the diagonal matrix corresponding to the corresponding column of matrix S (which is compact format of tensor S)

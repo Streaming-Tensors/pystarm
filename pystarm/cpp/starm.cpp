@@ -146,6 +146,7 @@ PYBIND11_MODULE(pystarm, m) {
         py::arg("A"), py::arg("B"), py::arg("transpose_A") = false, py::arg("transpose_B") = false);
     m.def("matrix_exponential", &matrix_exponential, "Get the matrix exponential using Pade approximation.");
     m.def("matrix_minus_matrix", &matrix_minus_matrix, "Subtract two matrices elementwise.");
+    m.def("matrix_plus_matrix", &matrix_plus_matrix, "Add two matrices elementwise.");
     m.def("matrix_times_scalar", &matrix_times_scalar, "Compute the product of a Matrix and scalar.");
 	m.def("svdvals", &svdvals, "Compute the singular values of a matrix.",
         py::arg("A"), py::arg("verbose") = false);

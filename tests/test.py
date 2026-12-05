@@ -828,6 +828,27 @@ class MatrixTestCase(unittest.TestCase):
         flag = np.allclose(arr3, arr4)
         self.assertEqual(flag, True)
 
+    def test_matmul_transpose(self):
+        """Test matrix multiplication transpose flags"""
+        arr1 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr2 = np.arange(12, dtype=np.float64).reshape((3,4), order='F')
+        arr3 = np.matmul(arr1, arr1.T, order='F') # Should have dims (4,4)
+        arr4 = np.matmul(arr1.T, arr1, order='F') # Should have dims (3,3)
+        arr5 = np.matmul(arr1.T, arr2.T, order='F') # Should have dims (3,3)
+        mat1 = pystarm.Matrix(arr1, 4, 3)
+        mat2 = pystarm.Matrix(arr2, 3, 4)
+        mat3 = pystarm.matmul(mat1, mat1, transpose_B=True)
+        mat4 = pystarm.matmul(mat1, mat1, transpose_A=True)
+        mat5 = pystarm.matmul(mat1, mat2, transpose_A=True, transpose_B=True)
+
+        flags = []
+        for mat, np_arr in zip([mat3, mat4, mat5], [arr3,arr4,arr5]):
+            arr = np.frombuffer(mat, dtype=np.float64).reshape(mat.getdims(), order='F', copy = False)
+            flags.append(np.allclose(arr, np_arr))
+
+        print(flags)
+        self.assertEqual(np.all(flags), True)
+
     def test_svd(self):
         """Test matrix SVD"""
         Apy = np.arange(12, dtype=np.float64).reshape((4,3), order='F')

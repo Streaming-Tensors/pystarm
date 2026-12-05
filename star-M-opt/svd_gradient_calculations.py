@@ -95,29 +95,27 @@ def calc_U_gradient(U, S, VT, dU, k):
     Utrans_dU = slicewise_matmul(U, dU, transpose_A=True, transpose_B=False)
     dUtrans_U = slicewise_matmul(dU, U, transpose_A=True, transpose_B=False)
     U_Utrans = slicewise_matmul(U, U, transpose_A=False, transpose_B=True)
-    tmp1 = slicewise_matmul(U, 
-                            slicewise_matmul(
-                                hadamard_pointwise(
-                                    F, 
-                                    pystarm.tensor_minus_tensor(
-                                        Utrans_dU, dUtrans_U
-                                    )
-                                ),
-                                S
-                            )
-            )
-    print("tmp1 computed. Yay.")
+    Utrans_dU_minus_dUtrans_U = pystarm.tensor_minus_tensor(Utrans_dU, dUtrans_U)
+    pointwise_prod = hadamard_pointwise(F, Utrans_dU_minus_dUtrans_U)
+    pointwise_prod_S = slicewise_matmul(pointwise_prod, S)
+
+    tmp1 = slicewise_matmul(U, pointwise_prod_S)
     I = get_I(U_Utrans.getdims())
+    I_minus_U_Utrans = pystarm.tensor_minus_tensor(I, U_Utrans)
+    dU_Sinv = slicewise_matmul(dU, S, inv_flag=True)
     tmp2 = slicewise_matmul(
-        pystarm.tensor_minus_tensor(I, U_Utrans),
-        # TODO: Add the appropriate flags into the kernel so this can be computed. 
-        slicewise_matmul(dU, S, inv_flag=True)
+        I_minus_U_Utrans,
+        dU_Sinv
     )
-    print("tmp2 computed.")
+    tmp1_plus_tmp2 = pystarm.tensor_plus_tensor(tmp1, tmp2)
     dU = slicewise_matmul(
-            pystarm.tensor_plus_tensor(tmp1, tmp2),
+            tmp1_plus_tmp2,
             VT
         )
+
+    for T in (F, Utrans_dU, dUtrans_U, U_Utrans, Utrans_dU_minus_dUtrans_U, pointwise_prod, pointwise_prod_S, tmp1, I, I_minus_U_Utrans, dU_Sinv, tmp2, tmp1_plus_tmp2):
+        T.clear()
+
     return dU
 
 def calc_S_gradient(U, VT, dS):
@@ -179,7 +177,8 @@ def calc_VT_gradient(U, S, VT, dVT, k):
     dVTtrans_V = slicewise_matmul(dVT, VT, transpose_A=False, transpose_B=True)    # y^T V
 
     # tmp1 = S * (F .* (V^T y - y^T V)) * V^T.  Result is k x n x nslices.
-    F_hadamard = hadamard_pointwise(F, tensor_minus_tensor(VT_dV, dVTtrans_V))
+    VT_dv_minus_dVTtrans_v = tensor_minus_tensor(VT_dV, dVTtrans_V)
+    F_hadamard = hadamard_pointwise(F, VT_dv_minus_dVTtrans_v)
     S_F_hadamard = slicewise_matmul(F_hadamard, S, ten_left=False)
     tmp1 = slicewise_matmul(S_F_hadamard, VT)
 
@@ -198,7 +197,7 @@ def calc_VT_gradient(U, S, VT, dVT, k):
     VT_grad = slicewise_matmul(U, tmp_sum)
 
     # Free only the buffers allocated in C++. numpy-backed tensors (F, S_diag, S_inv_diag, zeros) must not be cleared.
-    for T in (VT_dV, dVTtrans_V, F_hadamard, S_F_hadamard, tmp1, X, XV, XVVT, tmp2, tmp_sum):
+    for T in (VT_dV, dVTtrans_V, F_hadamard, S_F_hadamard, tmp1, X, XV, XVVT, tmp2, tmp_sum, VT_dv_minus_dVTtrans_v):
         T.clear()
 
     return VT_grad

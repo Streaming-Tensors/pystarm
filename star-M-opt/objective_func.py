@@ -88,8 +88,9 @@ def low_rank_obj_func(A, Ms, k, doGrad=False):
             grd_AkHat = pystarm.tensor_plus_tensor(grd_U, grd_S, grd_VT)
             # Step 1
             grd_Ahat_wrt_M = pystarm.tensor_contract_all_but_one(grd_AkHat, A, k, naive=False)
-
-            M_grads.append(grd_Ahat_wrt_M + grd_Ak_wrt_Minv)
+            print("Contraction done. Adding the resulting matrices and going to next Matrix.")
+            M_grad = pystarm.matrix_plus_matrix(grd_Ahat_wrt_M, grd_Ak_wrt_Minv)
+            M_grads.append(M_grad)
             mode +=1
 
 
