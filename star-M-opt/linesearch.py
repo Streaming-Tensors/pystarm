@@ -46,9 +46,10 @@ def armijo_linesearch(A, M, k, Omega, f0, obj_func=low_rank_obj_func, alpha=1.0,
     while it <= max_iter:
         # Take a trial step on the manifold for every mode: M_k <- M_k * expm(mu * Omega_k).
         # Since Omega_k is skew-symmetric, expm(mu * Omega_k) is orthogonal, so M_trial stays orthogonal.
+        
         M_trial = []
         for M_k, W_k in zip(M, Omega):
-            scaled = pystarm.matrix_times_scalar(W_k, mu)
+            scaled = pystarm.matrix_times_scalar(W_k, -mu)
             E = pystarm.matrix_exponential(scaled)
             M_trial.append(pystarm.matmul(M_k, E))
             # The intermediates are not needed after the product, so free their buffers.
@@ -57,7 +58,7 @@ def armijo_linesearch(A, M, k, Omega, f0, obj_func=low_rank_obj_func, alpha=1.0,
 
         # Evaluate the objective at the trial point (all modes at once).
         ft, _ = obj_func(A, M_trial, k)
-
+        
         # Armijo sufficient decrease condition. Since tau < 0, the right-hand side is below f0.
         if ft < f0 + mu * gamma * tau:
             M_new = M_trial

@@ -26,11 +26,12 @@ def calc_omega(M, G):
     '''
     Compute Omega = (M^T * G - G^T * M) / 2
     '''
-    Omega = pystarm.matmul(
-                pystarm.matrix_minus_matrix(
-                    pystarm.matmul(M, G, transpose_A=True),
-                    pystarm.matmul(G, M, transpose_A=True)
-                ),
+    M_Gtrans = pystarm.matmul(M, G, transpose_A=True)
+    G_Mtrans = pystarm.matmul(G, M, transpose_A=True)
+
+    M_Gtrans_minus_G_Mtrans = pystarm.matrix_minus_matrix(M_Gtrans, G_Mtrans)
+    Omega = pystarm.matrix_times_scalar(
+                M_Gtrans_minus_G_Mtrans,
                 0.5
             )
     return Omega
@@ -52,13 +53,14 @@ def riemannian_gradient_descent(A_np, M_0, max_iter=100, k=1):
     alpha = 1.0
     
     for i in range(max_iter):
-        print(f"ITERATION #{i}")
+        
         # Compute Gradient
         M_old = M
         f, G = low_rank_obj_func(A_np, M_old, k, doGrad=True)
         Omega = [calc_omega(matrix, grad) for matrix, grad in zip(M_old, G)]
         # Armijo linesearch finds the best alpha and takes a step in the optimal direction.
-        M, mu, new_alpha, flag = armijo_linesearch(A_np, M_old, k, Omega, alpha=alpha)
+        M, mu, new_alpha, flag = armijo_linesearch(A_np, M_old, k, Omega, f, alpha=alpha)
+        print(f"ITERATION #{i}, mu = {mu}, FLAG = {flag}, f = {f}")
         alpha=new_alpha
 
     original_error, _ = low_rank_obj_func(A_np, M_0, k)
@@ -149,5 +151,5 @@ if __name__ == "__main__":
     dims, M_0, num_iter, k, output_path = parse_arguments()
     A, M = initialize_vars(dims)
     print(M)
-    optimize_transformation_matrix(A, M)
+    optimize_transformation_matrix(A, M, max_iter=num_iter, k=k)
 

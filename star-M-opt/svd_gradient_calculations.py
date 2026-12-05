@@ -113,7 +113,7 @@ def calc_U_gradient(U, S, VT, dU, k):
             VT
         )
 
-    for T in (F, Utrans_dU, dUtrans_U, U_Utrans, Utrans_dU_minus_dUtrans_U, pointwise_prod, pointwise_prod_S, tmp1, I, I_minus_U_Utrans, dU_Sinv, tmp2, tmp1_plus_tmp2):
+    for T in (Utrans_dU, dUtrans_U, U_Utrans, Utrans_dU_minus_dUtrans_U, pointwise_prod, pointwise_prod_S, tmp1, I_minus_U_Utrans, dU_Sinv, tmp2, tmp1_plus_tmp2):
         T.clear()
 
     return dU

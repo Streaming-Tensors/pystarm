@@ -5924,7 +5924,7 @@ Matrix tensor_contract_all_but_one_batched(const Tensor& A, const Tensor& B, siz
 Matrix tensor_contract_all_but_one_old(Tensor& A, Tensor& B, size_t mode){
     /*
     * SAME AS TENSOR_CONTRACT_ALL_BUT_ONE, but instead, it's batched.
-    * Unfolds two tensors A and B in the same mode, and computes A_(k) B_(k)^T, storing the result C
+    * Unfolds two tensors A and B in the same mode, and computes A_(mode) B_(mode)^T, storing the result C
     * in column-major order.
     *   - Instead of manually unfolding these two tensors, we can get "blocks" from each of the buffers, multiply them, 
     *     and then sum the result.
