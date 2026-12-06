@@ -128,7 +128,7 @@ def parse_arguments():
     '''
     parser = argparse.ArgumentParser(description="Parallel-star-M-opt: A parallel implementation of star-M-opt for rank-k approximation of higher-order tensors.")
 
-    parser.add_argument("-d", "--dims", default =(5,4,3,2), type=tuple, help="Dimensions of starting tensor. Must be a tuple. Default = (5,4,3,2)")
+    parser.add_argument("-d", "--dims", default =(20,20,20,20), type=tuple, help="Dimensions of randomly-generated starting tensor. Must be a tuple. Default = (5,4,3,2)")
     parser.add_argument("-M", "--M", default="I", help="Starting transformation matrix. Default = 'I' ")
     parser.add_argument("-n", "--num_iter", type=int, default=10, help="Number of gradient descent iterations.")
     parser.add_argument("-k", "--k", type=int, default=1, help="Rank to approximate original tensor at.")
@@ -150,6 +150,5 @@ def parse_arguments():
 if __name__ == "__main__":
     dims, M_0, num_iter, k, output_path = parse_arguments()
     A, M = initialize_vars(dims)
-    print(M)
-    optimize_transformation_matrix(A, M, max_iter=num_iter, k=k)
+    optimize_transformation_matrix(A, M, max_iter=num_iter, k=5)
 

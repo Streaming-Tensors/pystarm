@@ -158,6 +158,67 @@ class TensorTestCase(unittest.TestCase):
         flag = np.allclose(ten3.data, arr3)
         self.assertEqual(flag, True)
 
+    def test_slicewise_matmul_twotensors(self):
+        def slicewise_matmul_np(A, B, transpose_A=False, transpose_B=False):
+            '''Reference: C[:,:,...] = op(A[:,:,...]) @ op(B[:,:,...]) for every frontal slice.'''
+            A_s = np.moveaxis(A, (0, 1), (-2, -1))   # (higher..., m, n)
+            B_s = np.moveaxis(B, (0, 1), (-2, -1))
+            if transpose_A:
+                A_s = np.swapaxes(A_s, -1, -2)
+            if transpose_B:
+                B_s = np.swapaxes(B_s, -1, -2)
+            C_s = A_s @ B_s
+            return np.moveaxis(C_s, (-2, -1), (0, 1))   # back to (m, n, higher...)
+
+        def test_slicewise_matmul_notranspose():
+            """Test slicewise_matmul with two tensors"""
+            
+            ten_dims = (4, 3, 2)
+            ten_nelm = np.prod(ten_dims)
+            ten_ndim = len(ten_dims)
+            arr1 = np.arange(ten_nelm, dtype=np.float64).reshape(ten_dims, order='F')
+            ten1 = pystarm.Tensor(arr1, ten_ndim, ten_dims)
+
+            ten_dims_1 = (ten_dims[1], ten_dims[0], ten_dims[2])
+            arr2 = np.arange(ten_nelm, dtype=np.float64).reshape(ten_dims_1, order='F')
+            ten2 = pystarm.Tensor(arr2, ten_ndim, ten_dims_1)
+    
+            ten3 = pystarm.slicewise_matmul(ten1, ten2)
+    
+            arr3 = np.frombuffer(ten3, dtype=np.float64).reshape(ten3.getdims(), order='F', copy = False)
+            ten3_np = slicewise_matmul_np(arr1, arr2)
+            
+            flag = np.allclose(arr3, ten3_np)
+            return flag
+        
+        def test_slicewise_matmul_transpose():
+            """Test slicewise_matmul with transpose flags"""
+            
+            ten_dims = (4, 3, 2)
+            ten_nelm = np.prod(ten_dims)
+            ten_ndim = len(ten_dims)
+            arr1 = np.arange(ten_nelm, dtype=np.float64).reshape(ten_dims, order='F')
+            ten1 = pystarm.Tensor(arr1, ten_ndim, ten_dims)
+    
+            arr2 = np.arange(ten_nelm, dtype=np.float64).reshape(ten_dims, order='F')
+            ten2 = pystarm.Tensor(arr2, ten_ndim, ten_dims)
+    
+            ten3 = pystarm.slicewise_matmul(ten1, ten2, transpose_A=True)
+            ten4 = pystarm.slicewise_matmul(ten1, ten2, transpose_B=True)
+
+            arr3 = np.frombuffer(ten3, dtype=np.float64).reshape(ten3.getdims(), order='F', copy = False)
+            arr4 = np.frombuffer(ten4, dtype=np.float64).reshape(ten4.getdims(), order='F', copy = False)
+
+            ten3_np = slicewise_matmul_np(arr1, arr2, transpose_A=True)
+            ten4_np = slicewise_matmul_np(arr1, arr2, transpose_B=True)
+            
+            flag = np.allclose(arr3, ten3_np) and np.allclose(arr4, ten4_np)
+            return flag 
+
+        flags = [test_slicewise_matmul_transpose(), test_slicewise_matmul_notranspose()]
+        self.assertEqual(np.all(flags), True)
+        
+
     def test_slicewise_svd(self):
         """Test slicewise SVD"""
 
@@ -828,6 +889,30 @@ class MatrixTestCase(unittest.TestCase):
         flag = np.allclose(arr3, arr4)
         self.assertEqual(flag, True)
 
+    def test_matsub(self):
+        """Test matrix subtraction"""
+        arr1 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr2 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr3 = np.subtract(arr1, arr2, order='F')
+        mat1 = pystarm.Matrix(arr1, 4, 3)
+        mat2 = pystarm.Matrix(arr2, 4, 3)
+        mat3 = pystarm.matrix_minus_matrix(mat1, mat2)
+        arr4 = np.frombuffer(mat3, dtype=np.float64).reshape(mat3.getdims(), order='F', copy = False)
+        flag = np.allclose(arr3, arr4)
+        self.assertEqual(flag, True)
+
+    def test_matadd(self):
+        """Test matrix addition"""
+        arr1 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr2 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr3 = np.add(arr1, arr2, order='F')
+        mat1 = pystarm.Matrix(arr1, 4, 3)
+        mat2 = pystarm.Matrix(arr2, 4, 3)
+        mat3 = pystarm.matrix_plus_matrix(mat1, mat2)
+        arr4 = np.frombuffer(mat3, dtype=np.float64).reshape(mat3.getdims(), order='F', copy = False)
+        flag = np.allclose(arr3, arr4)
+        self.assertEqual(flag, True)
+    
     def test_matmul_transpose(self):
         """Test matrix multiplication transpose flags"""
         arr1 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
