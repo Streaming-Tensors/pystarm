@@ -17,7 +17,7 @@
 #include "matrix.hpp"
 #include "tensor.hpp"
 
-Matrix matmul(Matrix& A, Matrix& B, bool transpose_A=false, bool transpose_B=false){
+Matrix matmul(Matrix& A, Matrix& B, bool transpose_A=false, bool transpose_B=false) {
     size_t A_inner_dim = (transpose_A) ? A.nrow : A.ncol;
     size_t B_inner_dim = (transpose_B) ? B.ncol : B.nrow;
     assert(A_inner_dim == B_inner_dim && "Inner dimensions of A and B must match for matrix multiplication.");
@@ -55,40 +55,122 @@ Matrix matmul(Matrix& A, Matrix& B, bool transpose_A=false, bool transpose_B=fal
     return C;
 }
 Matrix matrix_minus_matrix(const Matrix &A, const Matrix &B){
+  /*
+  Subtract two matrices elementwise and return a new result matrix.
+  Parameters:
+  A : Matrix
+      The first matrix to subtract. Will be modified if inplace is True, i.e. A -= B.
+  B : Matrix
+      The second matrix to subtract. Must have the same dimensions as A.
+  */
   assert(A.nrow == B.nrow && "Matrices A and B must have the same dimensions.");
   assert(A.ncol == B.ncol && "Matrices A and B must have the same dimensions.");
-  // Get resulting tensor dimensions.
+  // Get resulting matrix dimensions.
   
   size_t TObuflen = A.buflen;
   Matrix TO(TObuflen, A.nrow, A.ncol);
   std::memset(TO.data_ptr, 0, TObuflen * sizeof(double));
 
-  // Only use openMP fork/join for large tensors. Otherwise the cost isn't worth it.
+  // Only use openMP fork/join for large matrices. Otherwise the cost isn't worth it.
   #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
   for(size_t i = 0; i < TObuflen; ++i){
     TO.data_ptr[i] = A.data_ptr[i] - B.data_ptr[i];
   }
 
   return TO;
+}
+
+void matrix_minus_matrix_(Matrix &A, const Matrix &B){
+  /*
+  Subtract two matrices elementwise in-place; A -= B
+  Parameters:
+  A : Matrix
+      The first matrix to subtract. Will be modified, i.e. A -= B.
+  B : Matrix
+      The second matrix to subtract. Must have the same dimensions as A.
+  */
+  assert(A.nrow == B.nrow && "Matrices A and B must have the same dimensions.");
+  assert(A.ncol == B.ncol && "Matrices A and B must have the same dimensions.");
+  // Get resulting matrix dimensions.
+  
+  size_t TObuflen = A.buflen;
+
+  #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
+  for(size_t i = 0; i < TObuflen; ++i){
+    A.data_ptr[i] -= B.data_ptr[i];
+  }
 
 }
+
 Matrix matrix_plus_matrix(const Matrix &A, const Matrix &B){
-  assert(A.nrow == B.nrow && "Tensors A and B must have the same dimensions.");
-  assert(A.ncol == B.ncol && "Tensors A and B must have the same dimensions.");
-  // Get resulting tensor dimensions.
+  assert(A.nrow == B.nrow && "Matrices A and B must have the same dimensions.");
+  assert(A.ncol == B.ncol && "Matrices A and B must have the same dimensions.");
+  // Get resulting matrix dimensions.
   
   size_t TObuflen = A.buflen;
   Matrix TO(TObuflen, A.nrow, A.ncol);
   std::memset(TO.data_ptr, 0, TObuflen * sizeof(double));
 
-  // Only use openMP fork/join for large tensors. Otherwise the cost isn't worth it.
+  // Only use openMP fork/join for large matrices. Otherwise the cost isn't worth it.
   #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
   for(size_t i = 0; i < TObuflen; ++i){
     TO.data_ptr[i] = A.data_ptr[i] + B.data_ptr[i];
   }
 
   return TO;
+}
 
+void matrix_plus_matrix_(Matrix &A, const Matrix &B){
+  /*
+  Add two matrices elementwise in-place; A += B
+  Parameters:
+  A : Matrix
+      The first matrix to add. Will be modifiede, i.e. A += B.
+  B : Matrix
+      The second matrix to add. Must have the same dimensions as A.
+  */
+  assert(A.nrow == B.nrow && "Matrices A and B must have the same dimensions.");
+  assert(A.ncol == B.ncol && "Matrices A and B must have the same dimensions.");
+  // Get resulting matrix dimensions.
+  
+  size_t TObuflen = A.buflen;
+
+  // Only use openMP fork/join for large matrices. Otherwise the cost isn't worth it.
+  #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
+  for(size_t i = 0; i < TObuflen; ++i){
+    A.data_ptr[i] += B.data_ptr[i];
+  }
+
+}
+Matrix matrix_times_scalar(const Matrix &X, double alpha){
+  /*
+  Multiply all elements of a tensor with a scalar and return a new Matrix
+  */
+ 
+  size_t X_buflen = X.buflen;
+
+  Matrix Y = Matrix(X_buflen, X.nrow, X.ncol);
+  std::memset(Y.data_ptr, 0, Y.buflen * sizeof(double));
+
+  #pragma omp parallel for simd schedule(static) if(X_buflen > 100000)
+  for(size_t i = 0; i < X_buflen; ++i){
+    Y.data_ptr[i] = alpha * X.data_ptr[i];
+  }
+  
+  return Y;
+}
+void matrix_times_scalar_(Matrix &X, double alpha){
+  /*
+  Multiply all elements of a tensor with a scalar in-place; X *= alpha
+  */
+ 
+  size_t X_buflen = X.buflen;
+
+  #pragma omp parallel for simd schedule(static) if(X_buflen > 100000)
+  for(size_t i = 0; i < X_buflen; ++i){
+    X.data_ptr[i] *= alpha;
+  }
+  
 }
 
 std::tuple<Matrix, std::vector<double>, Matrix> svd(Matrix A, 
@@ -6033,26 +6115,32 @@ Tensor tensor_minus_tensor(Tensor &A, Tensor &B){
   return TO;
 
 }
-
-Tensor tensor_plus_tensor(Tensor &A, Tensor &B, Tensor &C){
+void tensor_minus_tensor_(Tensor &A, Tensor &B){
+  /*
+  Subtract two tensors elementwise, storing the result in A; A -= B.
+  */
   assert(A.getdims() == B.getdims() && "Tensors A and B must have the same dimensions.");
-  assert(C.getdims() == B.getdims() && "Tensors B and C must have the same dimensions.");
-  assert(C.getdims() == A.getdims() && "Tensors A and C must have the same dimensions.");
-  // Get resulting tensor dimensions.
-  std::vector<size_t> TOdims(A.dims);
 
   size_t TObuflen = A.buflen;
-  Tensor TO(TObuflen, A.ndim, TOdims);
-  std::memset(TO.data_ptr, 0, TObuflen * sizeof(double));
-
   // Only use openMP fork/join for large tensors. Otherwise the cost isn't worth it.
   #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
   for(size_t i = 0; i < TObuflen; ++i){
-    TO.data_ptr[i] = A.data_ptr[i] + B.data_ptr[i] + C.data_ptr[i];
+    A.data_ptr[i] -= B.data_ptr[i];
   }
+}
 
-  return TO;
+void tensor_plus_tensor_(Tensor &A, Tensor &B){
+  /* 
+  Add two tensors elementwise, storing the result in A; A += B.
+  */
+  assert(A.getdims() == B.getdims() && "Tensors A and B must have the same dimensions.");
 
+  size_t TObuflen = A.buflen;
+  // Only use openMP fork/join for large tensors. Otherwise the cost isn't worth it.
+  #pragma omp parallel for simd schedule(static) if(TObuflen > 100000)
+  for(size_t i = 0; i < TObuflen; ++i){
+    A.data_ptr[i] += B.data_ptr[i];
+  }
 }
 Tensor tensor_plus_tensor(Tensor &A, Tensor &B){
   assert(A.getdims() == B.getdims() && "Tensors A and B must have the same dimensions.");
@@ -6113,23 +6201,7 @@ Matrix get_slicewise_diagonals(Tensor &A){
 
   return M;
 }
-Matrix matrix_times_scalar(const Matrix &X, double alpha){
-  /*
-  Multiply all elements of a tensor with a scalar. 
-  */
- 
-  size_t X_buflen = X.buflen;
 
-  Matrix Y = Matrix(X_buflen, X.nrow, X.ncol);
-  std::memset(Y.data_ptr, 0, Y.buflen * sizeof(double));
-
-  #pragma omp parallel for simd schedule(static) if(X_buflen > 100000)
-  for(size_t i = 0; i < X_buflen; ++i){
-    Y.data_ptr[i] = alpha * X.data_ptr[i];
-  }
-  
-  return Y;
-}
 
 // ---------------------------------------------------------------------------
 // Matrix exponential, following the structure of MATLAB's expm():

@@ -146,8 +146,11 @@ PYBIND11_MODULE(pystarm, m) {
         py::arg("A"), py::arg("B"), py::arg("transpose_A") = false, py::arg("transpose_B") = false);
     m.def("matrix_exponential", &matrix_exponential, "Get the matrix exponential using Pade approximation.");
     m.def("matrix_minus_matrix", &matrix_minus_matrix, "Subtract two matrices elementwise.");
+    m.def("matrix_minus_matrix_", &matrix_minus_matrix_, "Subtract two matrices elementwise in-place.");
     m.def("matrix_plus_matrix", &matrix_plus_matrix, "Add two matrices elementwise.");
+    m.def("matrix_plus_matrix_", &matrix_plus_matrix_, "Add two matrices elementwise in-place.");
     m.def("matrix_times_scalar", &matrix_times_scalar, "Compute the product of a Matrix and scalar.");
+    m.def("matrix_times_scalar_", &matrix_times_scalar_, "Compute the product of a Matrix and scalar in-place.");
 	m.def("svdvals", &svdvals, "Compute the singular values of a matrix.",
         py::arg("A"), py::arg("verbose") = false);
 	m.def("svd", &svd, "Compute the thin SVD of a matrix and return a tuple of the factors.",
@@ -194,10 +197,10 @@ PYBIND11_MODULE(pystarm, m) {
         py::arg("A"), py::arg("B"), py::arg("k"), py::arg("naive"));
     m.def("tensor_contract_all_but_one_batched", &tensor_contract_all_but_one_batched, "Contract two tensors in mode k with the formula A_(k) (B_(k))^T",
         py::arg("A"), py::arg("B"), py::arg("k"), py::arg("num_threads"));
-    m.def("tensor_minus_tensor", &tensor_minus_tensor, "Subtract two tensors elementwise.",
-        py::arg("A"), py::arg("B"));
-     m.def("tensor_plus_tensor", static_cast<Tensor (*)(Tensor&, Tensor&, Tensor&)>(&tensor_plus_tensor), "Add three tensors elementwise.");
-    m.def("tensor_plus_tensor", static_cast<Tensor (*)(Tensor&, Tensor&)>(&tensor_plus_tensor), "Add two tensors elementwise.");
+    m.def("tensor_minus_tensor", &tensor_minus_tensor, "Subtract two tensors elementwise.");
+    m.def("tensor_minus_tensor_", &tensor_minus_tensor_, "Subtract two tensors elementwise in-place.");
+    m.def("tensor_plus_tensor", &tensor_plus_tensor, "Add two tensors elementwise.");
+    m.def("tensor_plus_tensor_", &tensor_plus_tensor_, "Add two tensors elementwise in-place.");
 	m.def("transform", &transform, "Transform tensor with (multi)ttm in a specified order");
 	m.def("truncate_factors", &truncate_factors, "Truncate a complete TSVDM set of factors given slicewise ranks.",
         py::arg("U"), py::arg("S"), py::arg("Vt"), py::arg("ks"));

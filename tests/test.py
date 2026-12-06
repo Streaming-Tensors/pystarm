@@ -900,6 +900,18 @@ class MatrixTestCase(unittest.TestCase):
         arr4 = np.frombuffer(mat3, dtype=np.float64).reshape(mat3.getdims(), order='F', copy = False)
         flag = np.allclose(arr3, arr4)
         self.assertEqual(flag, True)
+    
+    def test_matsub_inplace(self):
+        """Test matrix subtraction in-place"""
+        arr1 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr2 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr3 = np.subtract(arr1, arr2, order='F')
+        mat1 = pystarm.Matrix(arr1, 4, 3)
+        mat2 = pystarm.Matrix(arr2, 4, 3)
+        pystarm.matrix_minus_matrix_(mat1, mat2)
+        arr4 = np.frombuffer(mat1, dtype=np.float64).reshape(mat1.getdims(), order='F', copy = False)
+        flag = np.allclose(arr3, arr4)
+        self.assertEqual(flag, True)
 
     def test_matadd(self):
         """Test matrix addition"""
@@ -910,6 +922,18 @@ class MatrixTestCase(unittest.TestCase):
         mat2 = pystarm.Matrix(arr2, 4, 3)
         mat3 = pystarm.matrix_plus_matrix(mat1, mat2)
         arr4 = np.frombuffer(mat3, dtype=np.float64).reshape(mat3.getdims(), order='F', copy = False)
+        flag = np.allclose(arr3, arr4)
+        self.assertEqual(flag, True)
+
+    def test_matadd_inplace(self):
+        """Test matrix addition in-place"""
+        arr1 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr2 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr3 = np.add(arr1, arr2, order='F')
+        mat1 = pystarm.Matrix(arr1, 4, 3)
+        mat2 = pystarm.Matrix(arr2, 4, 3)
+        pystarm.matrix_plus_matrix_(mat1, mat2)
+        arr4 = np.frombuffer(mat1, dtype=np.float64).reshape(mat1.getdims(), order='F', copy = False)
         flag = np.allclose(arr3, arr4)
         self.assertEqual(flag, True)
     
@@ -933,6 +957,26 @@ class MatrixTestCase(unittest.TestCase):
 
         print(flags)
         self.assertEqual(np.all(flags), True)
+
+    def test_matscalar_mul(self):
+        """Test matrix scalar multiplication"""
+        arr1 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr2 = 2.0 * arr1
+        mat1 = pystarm.Matrix(arr1, 4, 3)
+        mat2 = pystarm.matrix_times_scalar(mat1, 2.0)
+        arr3 = np.frombuffer(mat2, dtype=np.float64).reshape(mat2.getdims(), order='F', copy = False)
+        flag = np.allclose(arr2, arr3)
+        self.assertEqual(flag, True)
+
+    def test_matscalar_mul_inplace(self):
+        """Test matrix scalar multiplication in-place"""
+        arr1 = np.arange(12, dtype=np.float64).reshape((4,3), order='F')
+        arr2 = 2.0 * arr1
+        mat1 = pystarm.Matrix(arr1, 4, 3)
+        pystarm.matrix_times_scalar_(mat1, 2.0)
+        arr3 = np.frombuffer(mat1, dtype=np.float64).reshape(mat1.getdims(), order='F', copy = False)
+        flag = np.allclose(arr2, arr3)
+        self.assertEqual(flag, True)
 
     def test_svd(self):
         """Test matrix SVD"""
@@ -1295,6 +1339,7 @@ class ContractionTestCase(unittest.TestCase):
 
 class TensorArithmeticTestCase(unittest.TestCase):
     def create_rand_np_tensors(self):
+        # Create random numpy tensors of order 4 with dimensions (n,n,n,n)
         n = 5
         A_dims = (n,n,n,n)
         A_nelm = math.prod(A_dims)
@@ -1322,23 +1367,41 @@ class TensorArithmeticTestCase(unittest.TestCase):
 
         self.assertTrue(np.allclose(C_np, C_pystarm))
 
-    def test_tensor_addition(self):
-        '''Test the tensor_plus_tensor function on order 4 tensors.'''
+    def test_tensor_subtraction_inplace(self):
         A_np, B_np = self.create_rand_np_tensors()
-        n=5
-        C_dims = (n,n,n,n)
-        C_nelm = math.prod(B_np.shape)
-        C_ndim = len(B_np.shape)
-        C_np = np.asfortranarray(np.random.rand(C_nelm).reshape(C_dims, order='F'))
+        C_np = A_np - B_np
 
         A = pystarm.Tensor(A_np, A_np.ndim, A_np.shape)
         B = pystarm.Tensor(B_np, B_np.ndim, B_np.shape)
-        C = pystarm.Tensor(C_np, C_ndim, C_dims)
+        pystarm.tensor_minus_tensor_(A, B)
+        
+        C_pystarm = np.frombuffer(A, dtype=np.float64).reshape(A.getdims(), order='F', copy = False)
+        self.assertTrue(np.allclose(C_np, C_pystarm))
 
-        D = pystarm.tensor_plus_tensor(A,B,C)
-        D_np = A_np + B_np + C_np
+    def test_tensor_addition(self):
+        '''Test the tensor_plus_tensor function on order 4 tensors.'''
+        A_np, B_np = self.create_rand_np_tensors()
+
+        A = pystarm.Tensor(A_np, A_np.ndim, A_np.shape)
+        B = pystarm.Tensor(B_np, B_np.ndim, B_np.shape)
+
+        D = pystarm.tensor_plus_tensor(A,B)
+        D_np = A_np + B_np
         D_pystarm = np.frombuffer(D, dtype=np.float64).reshape(D.getdims(), order='F', copy = False)
 
+        self.assertTrue(np.allclose(D_np, D_pystarm))
+
+    def test_tensor_addition_inplace(self):
+        '''Test the tensor_plus_tensor_ function on order 4 tensors.'''
+        A_np, B_np = self.create_rand_np_tensors()
+        D_np = A_np + B_np
+
+        A = pystarm.Tensor(A_np, A_np.ndim, A_np.shape)
+        B = pystarm.Tensor(B_np, B_np.ndim, B_np.shape)
+
+        pystarm.tensor_plus_tensor_(A,B)
+        
+        D_pystarm = np.frombuffer(A, dtype=np.float64).reshape(A.getdims(), order='F', copy = False)
         self.assertTrue(np.allclose(D_np, D_pystarm))
 
 class MatrixExponentialTestCase(unittest.TestCase):
