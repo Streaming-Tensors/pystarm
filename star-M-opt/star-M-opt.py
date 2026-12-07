@@ -29,12 +29,11 @@ def calc_omega(M, G):
     M_Gtrans = pystarm.matmul(M, G, transpose_A=True)
     G_Mtrans = pystarm.matmul(G, M, transpose_A=True)
 
-    M_Gtrans_minus_G_Mtrans = pystarm.matrix_minus_matrix(M_Gtrans, G_Mtrans)
-    Omega = pystarm.matrix_times_scalar(
-                M_Gtrans_minus_G_Mtrans,
-                0.5
-            )
-    return Omega
+    # Both products are temporaries allocated in C++, so accumulate into M_Gtrans in place.
+    pystarm.matrix_minus_matrix_(M_Gtrans, G_Mtrans)
+    pystarm.matrix_times_scalar_(M_Gtrans, 0.5)
+    G_Mtrans.clear()
+    return M_Gtrans
 
 def riemannian_gradient_descent(A_np, M_0, max_iter=100, k=1):
     '''

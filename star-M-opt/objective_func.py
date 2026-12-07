@@ -79,11 +79,18 @@ def low_rank_obj_func(A, Ms, k, doGrad=False):
             grd_U = calc_U_gradient(Uk_hat, Sk_hat, Vkt_hat, grd_B_wrt_U, k)
             grd_S = calc_S_gradient(Uk_hat, Vkt_hat, grd_B_wrt_S)
             grd_VT = calc_VT_gradient(Uk_hat, Sk_hat, Vkt_hat, grd_Akhat_wrt_VT, k)
-            grd_AkHat = pystarm.tensor_plus_tensor(grd_U, grd_S, grd_VT)
+            # Accumulate the three gradients into grd_U in place. All three are C++-allocated and not used afterwards.
+            pystarm.tensor_plus_tensor_(grd_U, grd_S)
+            pystarm.tensor_plus_tensor_(grd_U, grd_VT)
+            grd_AkHat = grd_U
+            grd_S.clear()
+            grd_VT.clear()
             # Step 1
             grd_Ahat_wrt_M = pystarm.tensor_contract_all_but_one(grd_AkHat, A, mode, naive=False)
-            M_grad = pystarm.matrix_plus_matrix(grd_Ahat_wrt_M, grd_Ak_wrt_Minv)
-            M_grads.append(M_grad)
+            # Add in place into grd_Ahat_wrt_M, which then becomes this mode's gradient.
+            pystarm.matrix_plus_matrix_(grd_Ahat_wrt_M, grd_Ak_wrt_Minv)
+            grd_Ak_wrt_Minv.clear()
+            M_grads.append(grd_Ahat_wrt_M)
             mode +=1
 
 
