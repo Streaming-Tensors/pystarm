@@ -58,7 +58,7 @@ def riemannian_gradient_descent(A_np, M_0, max_iter=100, k=1):
         f, G = low_rank_obj_func(A_np, M_old, k, doGrad=True)
         Omega = [calc_omega(matrix, grad) for matrix, grad in zip(M_old, G)]
         # Armijo linesearch finds the best alpha and takes a step in the optimal direction.
-        M, mu, new_alpha, flag = armijo_linesearch(A_np, M_old, k, Omega, f, alpha=alpha)
+        M, mu, new_alpha, flag = armijo_linesearch(A_np, M_old, k, Omega, f, alpha=1)
         print(f"ITERATION #{i}, mu = {mu}, FLAG = {flag}, f = {f}")
         alpha=new_alpha
 
